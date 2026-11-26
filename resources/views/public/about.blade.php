@@ -1,0 +1,3 @@
+<x-public-layout title="Tentang Kami">
+    <section class="py-5"><div class="container py-lg-5"><div class="row align-items-center g-5"><div class="col-lg-6"><p class="text-primary fw-bold mb-2">Tentang EVENTRA</p><h1 class="display-5 fw-bold">Menghubungkan orang dengan pengalaman berharga.</h1></div><div class="col-lg-6"><div class="card border-0 p-4"><p class="text-secondary mb-0">EVENTRA membantu penyelenggara mengelola acara secara profesional sekaligus memudahkan peserta menemukan, mendaftarkan, dan menghadiri acara melalui tiket digital yang aman.</p></div></div></div></div></section>
+</x-public-layout>

@@ -1,0 +1,3 @@
+<x-public-layout title="Kontak">
+    <section class="py-5"><div class="container"><div class="row justify-content-center"><div class="col-lg-8"><div class="card border-0 p-4 p-lg-5"><p class="text-primary fw-bold mb-2">Hubungi kami</p><h1 class="fw-bold mb-3">Punya pertanyaan?</h1><p class="text-secondary">Kami siap membantu Anda. Hubungi tim EVENTRA melalui layanan dukungan resmi aplikasi.</p><div class="d-grid gap-3 mt-4"><div><small class="text-secondary d-block">Email</small><strong>support@eventra.local</strong></div><div><small class="text-secondary d-block">Jam layanan</small><strong>Senin–Jumat, 09.00–17.00 WIB</strong></div></div></div></div></div></div></section>
+</x-public-layout>
