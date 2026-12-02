@@ -5,9 +5,9 @@ use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 beforeEach(function () {
-    Role::factory()->create(['name' => 'Participant', 'slug' => 'participant']);
-    Role::factory()->create(['name' => 'Organizer', 'slug' => 'organizer']);
-    Role::factory()->create(['name' => 'Administrator', 'slug' => 'administrator']);
+    Role::query()->firstOrCreate(['slug' => 'participant'], ['name' => 'Participant']);
+    Role::query()->firstOrCreate(['slug' => 'organizer'], ['name' => 'Organizer / Scanner']);
+    Role::query()->firstOrCreate(['slug' => 'administrator'], ['name' => 'Administrator']);
 
     Route::middleware(['auth', 'role:participant'])->get('/_test/participant', fn () => 'OK')->name('_test.participant');
     Route::middleware(['auth', 'role:administrator'])->get('/_test/admin', fn () => 'OK')->name('_test.admin');

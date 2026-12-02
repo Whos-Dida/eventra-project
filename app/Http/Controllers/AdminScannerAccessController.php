@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Mail\ScannerAccessIssued;
 use App\Models\Event;
 use App\Models\OrganizerEventAccess;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\ScannerAccessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
@@ -17,18 +19,37 @@ class AdminScannerAccessController extends Controller
 {
     public function index(): View
     {
-        $organizers = User::query()
-            ->whereHas('roles', fn ($query) => $query->where('slug', 'organizer'))
+        $eligibleUsers = User::query()
+            ->whereDoesntHave('roles', fn ($query) => $query->where('slug', 'administrator'))
             ->orderBy('name')
-            ->get();
+            ->get(['id', 'name', 'email']);
 
-        $events = Event::query()->orderByDesc('starts_at')->get();
-        $accesses = OrganizerEventAccess::query()
-            ->with(['organizer:id,name,email', 'event:id,title', 'grantedBy:id,name'])
-            ->latest()
-            ->paginate(20);
+        return view('admin.scanner-access.index', compact('eligibleUsers'));
+    }
 
-        return view('admin.scanner-access.index', compact('organizers', 'events', 'accesses'));
+    public function updateRole(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'exists:users,email'],
+            'role' => ['required', Rule::in(['participant', 'organizer'])],
+        ]);
+
+        $user = User::query()->where('email', $validated['email'])->firstOrFail();
+
+        if ($user->id === $request->user()->id) {
+            return back()->with('error', 'Anda tidak dapat mengubah role akun administrator yang sedang digunakan.');
+        }
+
+        if ($user->hasRole('administrator')) {
+            return back()->with('error', 'Role administrator tidak dapat diubah dari halaman ini.');
+        }
+
+        $role = Role::query()->where('slug', $validated['role'])->firstOrFail();
+        $user->roles()->sync([$role->id]);
+
+        $roleName = $validated['role'] === 'organizer' ? 'Organizer / Scanner' : $role->name;
+
+        return back()->with('success', 'Role '.$roleName.' berhasil diterapkan kepada '.$user->email.'.');
     }
 
     public function store(Request $request, ScannerAccessService $service): RedirectResponse

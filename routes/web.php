@@ -40,14 +40,18 @@ Route::middleware(['auth', 'verified', 'role:organizer,administrator'])->prefix(
     Route::get('/dashboard', [DashboardController::class, 'organizer'])->name('organizer.dashboard');
     Route::get('/scanner-access/activate/{token}', [OrganizerScannerActivationController::class, 'show'])->name('organizer.scanner-access.activate');
     Route::post('/scanner-access/activate/{token}', [OrganizerScannerActivationController::class, 'store'])->name('organizer.scanner-access.activate.store');
+    Route::get('/reports', [OrganizerReportController::class, 'index'])->name('organizer.reports');
+    Route::get('/reports/events/{event}/export', [OrganizerReportController::class, 'export'])->name('organizer.reports.export');
+});
+
+Route::middleware(['auth', 'verified', 'role:organizer,administrator'])->prefix('organizer')->group(function () {
     Route::resource('/events', OrganizerEventController::class)->names('organizer.events')->parameters(['events' => 'event']);
     Route::patch('/events/{event}/publication', [OrganizerEventController::class, 'togglePublication'])->name('organizer.events.publication');
     Route::get('/scanner', [OrganizerCheckinController::class, 'index'])->name('organizer.scanner');
-    Route::post('/scanner/scan', [OrganizerCheckinController::class, 'scan'])->middleware('throttle:60,1')->name('organizer.scanner.scan');
-    Route::post('/scanner/manual', [OrganizerCheckinController::class, 'manual'])->middleware('throttle:60,1')->name('organizer.scanner.manual');
+    Route::get('/scanner/events/{event}', [OrganizerCheckinController::class, 'show'])->name('organizer.scanner.events.show');
+    Route::post('/scanner/events/{event}/scan', [OrganizerCheckinController::class, 'scan'])->middleware('throttle:60,1')->name('organizer.scanner.scan');
+    Route::post('/scanner/events/{event}/manual', [OrganizerCheckinController::class, 'manual'])->middleware('throttle:60,1')->name('organizer.scanner.manual');
     Route::get('/checkins', [OrganizerCheckinController::class, 'index'])->name('organizer.checkins');
-    Route::get('/reports', [OrganizerReportController::class, 'index'])->name('organizer.reports');
-    Route::get('/reports/events/{event}/export', [OrganizerReportController::class, 'export'])->name('organizer.reports.export');
 });
 
 Route::middleware(['auth', 'verified', 'role:administrator'])->prefix('admin')->group(function () {
@@ -56,8 +60,8 @@ Route::middleware(['auth', 'verified', 'role:administrator'])->prefix('admin')->
     Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('admin.users.destroy');
     Route::get('/scanner-access', [AdminScannerAccessController::class, 'index'])->name('admin.scanner-access.index');
     Route::post('/scanner-access', [AdminScannerAccessController::class, 'store'])->name('admin.scanner-access.store');
+    Route::patch('/scanner-access/role', [AdminScannerAccessController::class, 'updateRole'])->name('admin.scanner-access.update-role');
     Route::delete('/scanner-access/{access}', [AdminScannerAccessController::class, 'destroy'])->name('admin.scanner-access.destroy');
-    Route::patch('/users/role', [AdminUserController::class, 'updateRole'])->name('admin.users.update-role');
 });
 
 Route::middleware('auth')->group(function () {

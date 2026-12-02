@@ -1,13 +1,17 @@
 <?php
 
-use App\Models\Category;
+use App\Jobs\SendTicketEmail;
 use App\Mail\TicketIssued;
+use App\Models\Category;
+use App\Models\EmailLog;
 use App\Models\Event;
 use App\Models\Registration;
 use App\Models\Role;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\TicketService;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 
 function participantUser(): User
 {
@@ -34,9 +38,9 @@ function publishedRegistrationEvent(array $attributes = []): Event
 }
 
 it('confirms a participant registration when capacity is available', function () {
-    Mail::fake();
     $participant = participantUser();
     $event = publishedRegistrationEvent();
+    Mail::fake();
 
     $this->actingAs($participant)
         ->post('/participant/events/'.$event->id.'/registrations')
@@ -48,15 +52,117 @@ it('confirms a participant registration when capacity is available', function ()
         'status' => 'confirmed',
     ]);
 
-    Mail::assertSent(TicketIssued::class, function (TicketIssued $mail) use ($participant) {
-        return $mail->hasTo($participant->email);
-    });
+    $ticket = Ticket::query()->whereHas('registration', fn ($query) => $query
+        ->where('event_id', $event->id)
+        ->where('participant_id', $participant->id))
+        ->firstOrFail();
+    $emailLog = EmailLog::query()->where('user_id', $participant->id)->firstOrFail();
 
     $this->assertDatabaseHas('email_logs', [
+        'id' => $emailLog->id,
         'user_id' => $participant->id,
         'recipient_email' => $participant->email,
         'status' => 'sent',
+        'attempts' => 1,
     ]);
+
+    Mail::assertSent(TicketIssued::class, fn (TicketIssued $mail) => $mail->hasTo($participant->email)
+        && hash('sha256', $mail->rawToken) === $ticket->token_hash);
+});
+
+it('allows a participant to register again after cancelling and reissues their ticket', function () {
+    $participant = participantUser();
+    $event = publishedRegistrationEvent();
+    $registration = Registration::factory()->create([
+        'event_id' => $event->id,
+        'participant_id' => $participant->id,
+        'status' => 'confirmed',
+        'cancelled_at' => null,
+    ]);
+    $ticket = Ticket::factory()->create([
+        'registration_id' => $registration->id,
+        'status' => 'active',
+        'revoked_at' => null,
+    ]);
+    $previousTokenHash = $ticket->token_hash;
+    Queue::fake([SendTicketEmail::class]);
+
+    $this->actingAs($participant)
+        ->from('/events/'.$event->slug)
+        ->delete('/participant/registrations/'.$registration->id)
+        ->assertRedirect('/events/'.$event->slug);
+
+    expect($registration->fresh()->status)->toBe('cancelled')
+        ->and($ticket->fresh()->status)->toBe('revoked');
+
+    $this->actingAs($participant)
+        ->post('/participant/events/'.$event->id.'/registrations')
+        ->assertRedirect('/events/'.$event->slug)
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('registrations', [
+        'id' => $registration->id,
+        'status' => 'confirmed',
+        'cancelled_at' => null,
+    ]);
+
+    $ticket->refresh();
+
+    expect($ticket->status)->toBe('active')
+        ->and($ticket->revoked_at)->toBeNull()
+        ->and($ticket->token_hash)->not->toBe($previousTokenHash);
+
+    Queue::assertPushed(SendTicketEmail::class, fn (SendTicketEmail $job) => $job->ticketId === $ticket->id
+        && hash('sha256', $job->rawToken) === $ticket->token_hash);
+});
+
+it('sends the issued ticket from its background job and records delivery', function () {
+    $participant = participantUser();
+    $event = publishedRegistrationEvent();
+    $registration = Registration::factory()->create([
+        'event_id' => $event->id,
+        'participant_id' => $participant->id,
+        'status' => 'confirmed',
+    ]);
+    [$ticket, $rawToken] = app(TicketService::class)->issue($registration);
+    $emailLog = EmailLog::create([
+        'user_id' => $participant->id,
+        'recipient_email' => $participant->email,
+        'subject' => 'Tiket EVENTRA',
+        'template' => 'mail.tickets.issued',
+        'status' => 'queued',
+    ]);
+    Mail::fake();
+
+    (new SendTicketEmail($ticket->id, $rawToken, $emailLog->id))->handle();
+
+    Mail::assertSent(TicketIssued::class, fn (TicketIssued $mail) => $mail->hasTo($participant->email));
+    $this->assertDatabaseHas('email_logs', [
+        'id' => $emailLog->id,
+        'status' => 'sent',
+        'attempts' => 1,
+    ]);
+});
+
+it('does not send a ticket email when registration is waitlisted', function () {
+    $participant = participantUser();
+    $event = publishedRegistrationEvent(['capacity' => 1]);
+
+    Registration::factory()->create([
+        'event_id' => $event->id,
+        'participant_id' => User::factory()->create()->id,
+        'status' => 'confirmed',
+    ]);
+    Queue::fake([SendTicketEmail::class]);
+
+    $this->actingAs($participant)
+        ->post('/participant/events/'.$event->id.'/registrations')
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseMissing('email_logs', [
+        'user_id' => $participant->id,
+    ]);
+    Queue::assertNotPushed(SendTicketEmail::class);
 });
 
 it('prevents duplicate registrations for the same event', function () {

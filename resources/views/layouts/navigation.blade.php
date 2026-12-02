@@ -19,9 +19,15 @@
                 @endif
 
                 @if(Auth::user()?->hasRole('organizer'))
-                    <li class="nav-item"><a class="nav-link {{ request()->routeIs('organizer.events.*') ? 'active' : '' }}" href="{{ route('organizer.events.index') }}">Acara</a></li>
-                    <li class="nav-item"><a class="nav-link {{ request()->routeIs('organizer.scanner', 'organizer.checkins') ? 'active' : '' }}" href="{{ route('organizer.scanner') }}">Scanner</a></li>
                     <li class="nav-item"><a class="nav-link {{ request()->routeIs('organizer.reports') ? 'active' : '' }}" href="{{ route('organizer.reports') }}">Laporan</a></li>
+                @endif
+
+                @if(Auth::user()?->hasRole('organizer'))
+                    <li class="nav-item"><a class="nav-link {{ request()->routeIs('organizer.events.*') ? 'active' : '' }}" href="{{ route('organizer.events.index') }}">Acara</a></li>
+                @endif
+
+                @if(Auth::user()?->hasRole('organizer'))
+                    <li class="nav-item"><a class="nav-link {{ request()->routeIs('organizer.scanner', 'organizer.scanner.events.*', 'organizer.checkins') ? 'active' : '' }}" href="{{ route('organizer.scanner') }}">Check-in</a></li>
                 @endif
 
                 @if(Auth::user()?->hasRole('administrator'))

@@ -23,6 +23,7 @@ h1, h2, h3, h4, h5, h6,
 }
 
 .eventra-navbar {
+    z-index: 1030;
     border-bottom: 1px solid rgba(20, 43, 74, 0.08);
     background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(12px);

@@ -28,7 +28,7 @@ class CheckinService
                 return $this->result('invalid', 'Acara tidak ditemukan.');
             }
 
-            $permission = OrganizerEventAccess::query()
+            $permission = $organizer->hasRole('organizer') || OrganizerEventAccess::query()
                 ->where('organizer_id', $organizer->id)
                 ->where('event_id', $lockedEvent->id)
                 ->whereNull('revoked_at')
@@ -50,7 +50,7 @@ class CheckinService
             if (! $ticket || $ticket->status !== 'active' || $ticket->revoked_at) {
                 $this->logRejected($organizer, $lockedEvent, null, 'invalid', $method);
 
-                return $this->result('invalid', 'Ticket tidak valid atau tidak dikenali.');
+                return $this->result('invalid', 'Tiket tidak valid atau tidak dikenali.');
             }
 
             $ticket->loadMissing('registration');
@@ -58,7 +58,7 @@ class CheckinService
             if (! $ticket->registration || $ticket->registration->event_id !== $lockedEvent->id) {
                 $this->logRejected($organizer, $lockedEvent, $ticket, 'cross_event', $method);
 
-                return $this->result('invalid', 'Ticket ini tidak berlaku untuk acara yang dipilih.');
+                return $this->result('invalid', 'Tiket ini tidak berlaku untuk acara yang dipilih.');
             }
 
             $existingCheckin = Checkin::query()
@@ -70,7 +70,7 @@ class CheckinService
             if ($existingCheckin) {
                 $this->logRejected($organizer, $lockedEvent, $ticket, 'already_used', $method);
 
-                return $this->result('already_used', 'Ticket sudah digunakan untuk check-in.', $ticket);
+                return $this->result('already_used', 'Peserta sudah check-in sebelumnya.', $ticket);
             }
 
             $checkin = Checkin::create([
@@ -99,7 +99,7 @@ class CheckinService
         $ticket->loadMissing('registration.participant');
 
         if ($ticket->status !== 'active' || $ticket->revoked_at) {
-            return $this->result('invalid', 'Ticket tidak aktif atau telah dicabut.', $ticket);
+            return $this->result('invalid', 'Tiket tidak aktif atau telah dicabut.', $ticket);
         }
 
         return $this->checkInByTicketId($organizer, $event, $ticket, $method);
@@ -117,16 +117,16 @@ class CheckinService
         if ($existingCheckin) {
             $ticket->load(['registration.participant', 'registration.event']);
 
-            return $this->result('already_used', 'Ticket sudah digunakan untuk check-in.', $ticket);
+            return $this->result('already_used', 'Peserta sudah check-in sebelumnya.', $ticket);
         }
 
         $ticket->load(['registration.participant', 'registration.event']);
 
         if (! $ticket->registration || $ticket->registration->event_id !== $event->id) {
-            return $this->result('invalid', 'Ticket ini tidak berlaku untuk acara yang dipilih.', $ticket);
+            return $this->result('invalid', 'Tiket ini tidak berlaku untuk acara yang dipilih.', $ticket);
         }
 
-        $permission = OrganizerEventAccess::query()
+        $permission = $organizer->hasRole('organizer') || OrganizerEventAccess::query()
             ->where('organizer_id', $organizer->id)
             ->where('event_id', $event->id)
             ->whereNull('revoked_at')
@@ -161,7 +161,7 @@ class CheckinService
         });
 
         if (! $checkin) {
-            return $this->result('already_used', 'Ticket sudah digunakan untuk check-in.', $ticket);
+            return $this->result('already_used', 'Peserta sudah check-in sebelumnya.', $ticket);
         }
 
         return $this->result('valid', 'Check-in berhasil.', $ticket, $checkin);

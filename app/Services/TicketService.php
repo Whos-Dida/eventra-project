@@ -35,12 +35,24 @@ class TicketService
                 ->lockForUpdate()
                 ->first();
 
-            if ($existing) {
-                throw new \RuntimeException('Ticket sudah pernah diterbitkan untuk pendaftaran ini.');
-            }
-
             $rawToken = rtrim(Str::random(64), '=');
             $ticketCode = 'EVT-'.strtoupper(Str::random(12));
+
+            if ($existing) {
+                if ($existing->status !== 'revoked' || ! $existing->revoked_at) {
+                    throw new \RuntimeException('Ticket sudah pernah diterbitkan untuk pendaftaran ini.');
+                }
+
+                $existing->update([
+                    'ticket_code' => $ticketCode,
+                    'token_hash' => hash('sha256', $rawToken),
+                    'status' => 'active',
+                    'issued_at' => now(),
+                    'revoked_at' => null,
+                ]);
+
+                return [$existing->fresh(), $rawToken];
+            }
 
             $ticket = Ticket::create([
                 'registration_id' => $registration->id,

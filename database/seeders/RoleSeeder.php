@@ -15,7 +15,7 @@ class RoleSeeder extends Seeder
         $roles = [
             ['name' => 'Guest', 'slug' => 'guest'],
             ['name' => 'Participant', 'slug' => 'participant'],
-            ['name' => 'Organizer', 'slug' => 'organizer'],
+            ['name' => 'Organizer / Scanner', 'slug' => 'organizer'],
             ['name' => 'Administrator', 'slug' => 'administrator'],
         ];
 

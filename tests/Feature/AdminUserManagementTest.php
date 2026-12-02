@@ -27,7 +27,8 @@ it('allows an administrator to view the user management page', function () {
     $this->actingAs($administrator)
         ->get('/admin/users')
         ->assertOk()
-        ->assertSeeText('Daftar Pengguna');
+        ->assertSeeText('Daftar Pengguna')
+        ->assertDontSee('/admin/users/role');
 });
 
 it('forbids a participant from viewing user management', function () {
@@ -70,36 +71,4 @@ it('prevents an administrator from deleting another administrator', function () 
         ->assertSessionHas('error');
 
     $this->assertModelExists($otherAdministrator);
-});
-
-it('allows an administrator to promote a participant to organizer by email', function () {
-    Role::query()->firstOrCreate(['slug' => 'organizer'], ['name' => 'Organizer']);
-    $administrator = adminUserForManagement();
-    $participant = participantForManagement();
-
-    $this->actingAs($administrator)
-        ->patch('/admin/users/role', [
-            'email' => $participant->email,
-            'role' => 'organizer',
-        ])
-        ->assertRedirect()
-        ->assertSessionHas('success');
-
-    expect($participant->fresh()->hasRole('organizer'))->toBeTrue()
-        ->and($participant->fresh()->hasRole('participant'))->toBeFalse();
-});
-
-it('prevents an administrator from changing their own role', function () {
-    Role::query()->firstOrCreate(['slug' => 'participant'], ['name' => 'Participant']);
-    $administrator = adminUserForManagement();
-
-    $this->actingAs($administrator)
-        ->patch('/admin/users/role', [
-            'email' => $administrator->email,
-            'role' => 'participant',
-        ])
-        ->assertRedirect()
-        ->assertSessionHas('error');
-
-    expect($administrator->fresh()->hasRole('administrator'))->toBeTrue();
 });

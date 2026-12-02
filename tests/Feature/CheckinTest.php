@@ -42,7 +42,7 @@ function grantCheckinAccess(User $organizer, Event $event): void
     ]);
 }
 
-function validCheckinTicket(Event $event): array
+function validCheckinTicket(Event $event, string $rawToken = ''): array
 {
     $participant = checkinUser('participant');
     $registration = Registration::factory()->create([
@@ -51,7 +51,7 @@ function validCheckinTicket(Event $event): array
         'status' => 'confirmed',
     ]);
 
-    $rawToken = str_repeat('a', 64);
+    $rawToken = $rawToken !== '' ? $rawToken : str_repeat('a', 64);
     $ticket = Ticket::factory()->create([
         'registration_id' => $registration->id,
         'token_hash' => hash('sha256', $rawToken),
@@ -62,19 +62,19 @@ function validCheckinTicket(Event $event): array
 }
 
 it('records a valid check-in for an authorized organizer', function () {
-    $organizer = checkinUser('organizer');
-    $event = checkinEvent($organizer);
-    grantCheckinAccess($organizer, $event);
+    $administrator = checkinUser('administrator');
+    $event = checkinEvent(checkinUser('organizer'));
+    grantCheckinAccess($administrator, $event);
     [$ticket, $rawToken] = validCheckinTicket($event);
 
-    $result = app(CheckinService::class)->checkIn($organizer, $event, $rawToken);
+    $result = app(CheckinService::class)->checkIn($administrator, $event, $rawToken);
 
     expect($result['status'])->toBe('valid')
         ->and($result['ticket_code'])->toBe($ticket->ticket_code);
     $this->assertDatabaseHas('checkins', [
         'ticket_id' => $ticket->id,
         'event_id' => $event->id,
-        'organizer_id' => $organizer->id,
+        'organizer_id' => $administrator->id,
         'result' => 'valid',
     ]);
 });
@@ -115,13 +115,60 @@ it('rejects an invalid ticket token', function () {
     expect($result['status'])->toBe('invalid');
 });
 
-it('rejects scanning when the organizer has no active permission', function () {
+it('lists events and scans tickets on an event-specific check-in page', function () {
     $organizer = checkinUser('organizer');
-    $event = checkinEvent($organizer);
-    [, $rawToken] = validCheckinTicket($event);
+    $eventOwner = checkinUser('organizer');
+    $firstEvent = checkinEvent($eventOwner);
+    $secondEvent = checkinEvent($eventOwner);
+    [$secondTicket, $rawToken] = validCheckinTicket($secondEvent, str_repeat('b', 64));
+    [$manualTicket] = validCheckinTicket($firstEvent, str_repeat('c', 64));
 
-    $result = app(CheckinService::class)->checkIn($organizer, $event, $rawToken);
+    $this->actingAs($organizer)
+        ->get('/organizer/scanner')
+        ->assertOk()
+        ->assertSeeText($firstEvent->title)
+        ->assertSeeText($secondEvent->title)
+        ->assertSee(route('organizer.scanner.events.show', $firstEvent), false)
+        ->assertDontSee('name="event_id"', false);
 
-    expect($result['status'])->toBe('invalid')
-        ->and($result['message'])->toContain('tidak memiliki izin');
+    $this->actingAs($organizer)
+        ->get(route('organizer.scanner.events.show', $secondEvent))
+        ->assertOk()
+        ->assertSeeText('Check-in: '.$secondEvent->title)
+        ->assertDontSee('Pilih acara', false);
+
+    $this->actingAs($organizer)
+        ->postJson(route('organizer.scanner.scan', $secondEvent), [
+            'token' => $rawToken,
+        ])
+        ->assertOk()
+        ->assertJsonPath('status', 'valid')
+        ->assertJsonPath('participant_name', $secondTicket->registration->participant->name);
+
+    $this->actingAs($organizer)
+        ->postJson(route('organizer.scanner.manual', $firstEvent), [
+            'ticket_code' => $manualTicket->ticket_code,
+        ])
+        ->assertOk()
+        ->assertJsonPath('status', 'valid')
+        ->assertJsonPath('participant_name', $manualTicket->registration->participant->name);
+
+    $this->actingAs($organizer)
+        ->get(route('organizer.scanner.events.show', $firstEvent))
+        ->assertOk()
+        ->assertSeeText($manualTicket->registration->participant->name);
+
+    $this->assertDatabaseHas('checkins', [
+        'ticket_id' => $secondTicket->id,
+        'event_id' => $secondEvent->id,
+        'organizer_id' => $organizer->id,
+        'result' => 'valid',
+    ]);
+
+    $this->assertDatabaseHas('checkins', [
+        'ticket_id' => $manualTicket->id,
+        'event_id' => $firstEvent->id,
+        'organizer_id' => $organizer->id,
+        'result' => 'valid',
+    ]);
 });

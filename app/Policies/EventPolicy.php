@@ -12,7 +12,7 @@ class EventPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->hasRole('organizer') || $user->hasRole('administrator');
+        return $user->hasAnyRole(['organizer', 'administrator']);
     }
 
     /**
@@ -28,7 +28,7 @@ class EventPolicy
      */
     public function create(User $user): bool
     {
-        return $user->hasRole('organizer') || $user->hasRole('administrator');
+        return $user->hasAnyRole(['organizer', 'administrator']);
     }
 
     /**

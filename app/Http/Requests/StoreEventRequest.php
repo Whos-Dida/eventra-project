@@ -12,7 +12,7 @@ class StoreEventRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('organizer') || $this->user()?->hasRole('administrator') || false;
+        return $this->user()?->hasAnyRole(['organizer', 'administrator']) ?? false;
     }
 
     /**

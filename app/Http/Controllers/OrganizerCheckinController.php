@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Checkin;
 use App\Models\Event;
 use App\Services\CheckinService;
+use App\Services\ScannerAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -14,31 +15,49 @@ class OrganizerCheckinController extends Controller
     public function index(Request $request): View
     {
         $events = Event::query()
-            ->whereHas('scannerAccess', fn ($query) => $query
-                ->where('organizer_id', $request->user()->id)
-                ->whereNull('revoked_at')
-                ->whereNotNull('invitation_used_at'))
+            ->when(! $request->user()->hasRole('organizer'), fn ($query) => $query
+                ->whereHas('scannerAccess', fn ($accessQuery) => $accessQuery
+                    ->where('organizer_id', $request->user()->id)
+                    ->whereNull('revoked_at')
+                    ->whereNotNull('invitation_used_at')))
             ->orderByDesc('starts_at')
             ->get(['id', 'title', 'starts_at']);
 
-        $checkins = Checkin::query()
-            ->where('organizer_id', $request->user()->id)
-            ->with(['ticket.registration.participant:id,name', 'ticket.registration.event:id,title', 'event:id,title'])
-            ->latest('checked_in_at')
-            ->limit(20)
-            ->get();
-
-        return view('organizer.scanner.index', compact('events', 'checkins'));
+        return view('organizer.scanner.index', compact('events'));
     }
 
-    public function scan(Request $request, CheckinService $service): JsonResponse
+    public function show(Request $request, Event $event, ScannerAccessService $accessService): View
+    {
+        abort_unless(
+            $request->user()->hasRole('organizer') || $accessService->isGranted($request->user(), $event),
+            403,
+        );
+
+        $checkins = Checkin::query()
+            ->where('organizer_id', $request->user()->id)
+            ->where('event_id', $event->id)
+            ->with('ticket.registration.participant:id,name')
+            ->latest('checked_in_at')
+            ->limit(20)
+            ->get()
+            ->map(static fn (Checkin $checkin): array => [
+                'participant_name' => $checkin->ticket->registration->participant->name,
+                'ticket_code' => $checkin->ticket->ticket_code,
+                'checked_in_at' => $checkin->checked_in_at->translatedFormat('d M Y • H:i'),
+            ])
+            ->values();
+
+        return view('organizer.scanner.show', [
+            'event' => $event,
+            'recentCheckins' => $checkins,
+        ]);
+    }
+
+    public function scan(Request $request, Event $event, CheckinService $service): JsonResponse
     {
         $validated = $request->validate([
-            'event_id' => ['required', 'integer', 'exists:events,id'],
             'token' => ['required', 'string', 'max:2048'],
         ]);
-
-        $event = Event::query()->findOrFail($validated['event_id']);
 
         $rawToken = $this->extractRawToken($validated['token']);
 
@@ -47,14 +66,11 @@ class OrganizerCheckinController extends Controller
         );
     }
 
-    public function manual(Request $request, CheckinService $service): JsonResponse
+    public function manual(Request $request, Event $event, CheckinService $service): JsonResponse
     {
         $validated = $request->validate([
-            'event_id' => ['required', 'integer', 'exists:events,id'],
             'ticket_code' => ['required', 'string', 'max:40'],
         ]);
-
-        $event = Event::query()->findOrFail($validated['event_id']);
 
         return response()->json(
             $service->manualCheckIn($request->user(), $event, $validated['ticket_code'], 'manual'),

@@ -49,36 +49,4 @@ class AdminUserController extends Controller
 
         return back()->with('success', 'Pengguna berhasil dihapus.');
     }
-
-    public function updateRole(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'email' => ['required', 'email', 'exists:users,email'],
-            'role' => ['required', 'string', 'exists:roles,slug'],
-        ]);
-
-        $user = User::query()->where('email', $validated['email'])->firstOrFail();
-
-        if ($user->id === $request->user()->id) {
-            return back()->with('error', 'Anda tidak dapat mengubah role akun yang sedang digunakan.');
-        }
-
-        if ($user->hasRole('administrator') && $validated['role'] !== 'administrator') {
-            return back()->with('error', 'Role administrator lain tidak dapat diubah dari halaman ini.');
-        }
-
-        $role = Role::query()->where('slug', $validated['role'])->firstOrFail();
-
-        $allowedRoles = ['participant', 'organizer', 'administrator'];
-
-        if (! in_array($validated['role'], $allowedRoles, true)) {
-            return back()->with('error', 'Role yang dipilih tidak dapat ditetapkan.');
-        }
-
-        $user->roles()->sync([$role->id]);
-
-        $roleLabel = $role->name;
-
-        return back()->with('success', 'Role '.$roleLabel.' berhasil diterapkan kepada '.$user->email.'.');
-    }
 }

@@ -49,25 +49,5 @@
         </div>
         <div class="mt-4">{{ $users->links() }}</div>
 
-        <form class="card border-0 p-3 mb-4" method="POST" action="{{ route('admin.users.update-role') }}">
-            @csrf
-            @method('PATCH')
-            <div class="row g-3 align-items-end">
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold" for="role_email">Email pengguna</label>
-                    <input id="role_email" class="form-control" type="email" name="email" value="{{ old('email') }}" required placeholder="organizer@contoh.com">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold" for="role_name">Jadikan sebagai</label>
-                    <select id="role_name" class="form-select" name="role" required>
-                        <option value="participant">Participant</option>
-                        <option value="organizer">Organizer</option>
-                    </select>
-                </div>
-                <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Ubah Role</button></div>
-            </div>
-            @error('email')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
-            @error('role')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
-        </form>
     </div>
 </x-app-layout>

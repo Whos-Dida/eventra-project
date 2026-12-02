@@ -1,11 +1,11 @@
 <?php
 
+use App\Mail\ScannerAccessIssued;
 use App\Models\Category;
 use App\Models\Event;
 use App\Models\OrganizerEventAccess;
 use App\Models\Role;
 use App\Models\User;
-use App\Mail\ScannerAccessIssued;
 use App\Services\ScannerAccessService;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -129,7 +129,8 @@ it('allows administrators to activate scanner access directly from the web', fun
     $this->actingAs($administrator)
         ->get('/admin/scanner-access')
         ->assertOk()
-        ->assertSeeText('Aktifkan langsung lewat web');
+        ->assertDontSeeText('Atur Akses Scanner')
+        ->assertDontSeeText('Aktifkan langsung lewat web');
 
     $this->actingAs($administrator)
         ->post('/admin/scanner-access', [
@@ -154,10 +155,56 @@ it('allows administrators to activate scanner access directly from the web', fun
     expect(app(ScannerAccessService::class)->isGranted($organizer, $event))->toBeTrue();
 });
 
+it('allows administrators to assign the combined organizer and scanner role from scanner access', function () {
+    $administrator = scannerUser('administrator');
+    $participant = scannerUser('participant');
+    Mail::fake();
+
+    $this->actingAs($administrator)
+        ->get('/admin/scanner-access')
+        ->assertOk()
+        ->assertSeeText('Ubah Role Organizer / Scanner')
+        ->assertSee('value="organizer"', false)
+        ->assertDontSee('value="scanner"', false);
+
+    $this->actingAs($administrator)
+        ->patch('/admin/scanner-access/role', [
+            'email' => $participant->email,
+            'role' => 'organizer',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($participant->fresh()->hasRole('organizer'))->toBeTrue()
+        ->and($participant->fresh()->hasRole('participant'))->toBeFalse();
+    Mail::assertNothingOutgoing();
+});
+
+it('prevents administrators from changing their own role through scanner access', function () {
+    $administrator = scannerUser('administrator');
+
+    $this->actingAs($administrator)
+        ->patch('/admin/scanner-access/role', [
+            'email' => $administrator->email,
+            'role' => 'participant',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    expect($administrator->fresh()->hasRole('administrator'))->toBeTrue();
+});
+
 it('allows only administrators to manage scanner invitations', function () {
     $organizer = scannerUser('organizer');
 
     $this->actingAs($organizer)
         ->get('/admin/scanner-access')
+        ->assertForbidden();
+
+    $this->actingAs($organizer)
+        ->patch('/admin/scanner-access/role', [
+            'email' => $organizer->email,
+            'role' => 'participant',
+        ])
         ->assertForbidden();
 });

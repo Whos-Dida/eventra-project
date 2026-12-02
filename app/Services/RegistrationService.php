@@ -50,9 +50,10 @@ class RegistrationService
             $existing = Registration::query()
                 ->where('event_id', $lockedEvent->id)
                 ->where('participant_id', $participant->id)
+                ->lockForUpdate()
                 ->first();
 
-            if ($existing) {
+            if ($existing && $existing->status !== 'cancelled') {
                 throw ValidationException::withMessages([
                     'event' => 'Anda sudah terdaftar pada acara ini.',
                 ]);
@@ -68,12 +69,22 @@ class RegistrationService
                 ? 'confirmed'
                 : 'waitlisted';
 
+            if ($existing) {
+                $existing->update([
+                    'status' => $status,
+                    'registered_at' => $now,
+                    'cancelled_at' => null,
+                ]);
+
+                return $existing;
+            }
+
             try {
                 return Registration::create([
                     'event_id' => $lockedEvent->id,
                     'participant_id' => $participant->id,
                     'status' => $status,
-                    'registered_at' => now(),
+                    'registered_at' => $now,
                 ]);
             } catch (UniqueConstraintViolationException) {
                 throw ValidationException::withMessages([

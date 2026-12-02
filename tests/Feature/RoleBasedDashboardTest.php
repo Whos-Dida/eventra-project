@@ -25,7 +25,7 @@ it('forbids a participant from the organizer dashboard', function () {
 });
 
 it('allows an organizer to open the organizer dashboard', function () {
-    $role = Role::factory()->create(['name' => 'Organizer', 'slug' => 'organizer']);
+    $role = Role::query()->firstOrCreate(['slug' => 'organizer'], ['name' => 'Organizer / Scanner']);
     $user = User::factory()->create();
     $user->roles()->attach($role);
 
@@ -33,6 +33,16 @@ it('allows an organizer to open the organizer dashboard', function () {
         ->get('/organizer/dashboard')
         ->assertOk()
         ->assertSeeText('Dashboard Organizer');
+});
+
+it('redirects an organizer to the organizer dashboard', function () {
+    $role = Role::query()->firstOrCreate(['slug' => 'organizer'], ['name' => 'Organizer / Scanner']);
+    $user = User::factory()->create();
+    $user->roles()->attach($role);
+
+    $this->actingAs($user)
+        ->get('/dashboard')
+        ->assertRedirect(route('organizer.dashboard'));
 });
 
 it('allows an administrator to open the admin dashboard', function () {

@@ -24,7 +24,7 @@ test('participant users are redirected to the participant dashboard', function (
 });
 
 test('organizer users are redirected to the organizer dashboard', function () {
-    $role = Role::factory()->create(['name' => 'Organizer', 'slug' => 'organizer']);
+    $role = Role::query()->firstOrCreate(['slug' => 'organizer'], ['name' => 'Organizer / Scanner']);
     $user = User::factory()->create();
     $user->roles()->attach($role);
 
